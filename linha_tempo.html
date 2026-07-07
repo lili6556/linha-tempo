@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Linha do Tempo — Matemática & Computação</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#03060b;
+    --panel:#070d16;
+    --panel-2:#0a1420;
+    --neon:#00e5ff;
+    --neon-2:#5fd4ff;
+    --neon-deep:#0d3f5c;
+    --white:#ffffff;
+    --ice:#eaf6ff;
+    --muted:#8fa9c2;
+    --display:'Space Grotesk', sans-serif;
+    --mono:'JetBrains Mono', monospace;
+    --sans:'Inter', sans-serif;
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{min-height:100%; background:var(--void);}
+
+  body{
+    font-family:var(--sans);
+    color:var(--ice);
+    position:relative;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:56px 20px 100px;
+    overflow-x:hidden;
+  }
+
+  canvas#bg{ position:fixed; inset:0; width:100%; height:100%; z-index:0; }
+
+  .scanlines{
+    position:fixed; inset:0; z-index:1; pointer-events:none;
+    background:repeating-linear-gradient(to bottom, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+    mix-blend-mode:screen;
+  }
+
+  .vignette{
+    position:fixed; inset:0; z-index:1; pointer-events:none;
+    background:radial-gradient(ellipse 100% 60% at 50% 0%, transparent 30%, rgba(2,4,9,0.8) 100%);
+  }
+
+  header.head{
+    position:relative; z-index:2; text-align:center; margin-bottom:44px;
+    opacity:0; transform:translateY(16px);
+    transition:opacity 1s ease, transform 1s ease;
+    max-width:640px;
+  }
+  header.head.show{opacity:1; transform:translateY(0);}
+
+  .eyebrow{
+    font-family:var(--mono); font-size:0.66rem; letter-spacing:0.4em;
+    text-transform:uppercase; color:var(--neon-2); opacity:0.9; margin-bottom:12px;
+  }
+
+  h1.title{
+    font-family:var(--display); font-weight:700;
+    font-size:clamp(1.9rem, 6vw, 3.1rem);
+    letter-spacing:-0.01em;
+    color:var(--white);
+    text-shadow:0 0 30px rgba(0,229,255,0.35);
+  }
+
+  .rule{
+    height:1px; width:0%; margin:20px auto 0;
+    background:linear-gradient(90deg, transparent, var(--neon), var(--white), var(--neon), transparent);
+    box-shadow:0 0 16px rgba(0,229,255,0.7);
+    transition:width 1.4s cubic-bezier(.2,.7,.2,1) 0.3s;
+  }
+  .rule.show{width:min(400px, 70vw);}
+
+  .lede{
+    font-family:var(--sans); font-weight:300; font-size:0.92rem;
+    color:var(--muted); max-width:480px; margin:20px auto 0; line-height:1.6;
+  }
+
+  /* ============ DESKTOP / TABLET horizontal timeline ============ */
+  .timeline-wrap{
+    position:relative; z-index:2; width:100%; max-width:1180px;
+    overflow-x:auto; overflow-y:visible; padding:70px 10px 40px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .timeline-wrap::-webkit-scrollbar{height:6px;}
+  .timeline-wrap::-webkit-scrollbar-thumb{background:var(--neon-deep); border-radius:4px;}
+
+  .track{
+    position:relative; display:flex; align-items:flex-start;
+    min-width:960px; padding:0 24px;
+  }
+
+  .track-line{
+    position:absolute; top:11px; left:0; right:0; height:2px;
+    background:linear-gradient(90deg, transparent, var(--neon-deep) 6%, var(--neon) 50%, var(--neon-deep) 94%, transparent);
+    box-shadow:0 0 14px rgba(0,229,255,0.5);
+  }
+
+  .node{
+    position:relative; flex:1; display:flex; flex-direction:column; align-items:center;
+    cursor:pointer; opacity:0; transform:translateY(18px);
+    transition:opacity 0.7s ease, transform 0.7s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .node.show{opacity:1; transform:translateY(0);}
+
+  .dot{
+    width:22px; height:22px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #fff, var(--neon) 55%, var(--neon-deep));
+    box-shadow:0 0 0 4px rgba(0,229,255,0.08), 0 0 18px rgba(0,229,255,0.55);
+    transition:box-shadow 0.35s ease, transform 0.35s ease;
+    z-index:2;
+  }
+  .node:hover .dot, .node.active .dot, .node:focus-visible .dot{
+    transform:scale(1.3);
+    box-shadow:0 0 0 7px rgba(0,229,255,0.18), 0 0 34px rgba(255,255,255,0.9);
+  }
+
+  .year{
+    margin-top:16px; font-family:var(--mono); font-size:0.82rem;
+    letter-spacing:0.04em; color:var(--muted); white-space:nowrap;
+    transition:color 0.3s ease;
+  }
+  .node:hover .year, .node.active .year, .node:focus-visible .year{color:var(--white);}
+
+  .name-hint{
+    margin-top:4px; font-family:var(--display); font-weight:500; font-size:0.88rem;
+    color:transparent; white-space:nowrap; transition:color 0.3s ease;
+    max-width:130px; overflow:hidden; text-overflow:ellipsis;
+  }
+  .node:hover .name-hint, .node.active .name-hint, .node:focus-visible .name-hint{color:var(--neon-2);}
+
+  /* floating card (desktop/tablet) */
+  .card{
+    position:absolute; z-index:5; width:310px; max-width:82vw;
+    background:linear-gradient(180deg, var(--panel-2), var(--panel));
+    border:1px solid rgba(0,229,255,0.28);
+    border-radius:8px;
+    padding:22px 24px 24px;
+    box-shadow:0 0 0 1px rgba(0,229,255,0.05), 0 20px 55px rgba(0,0,0,0.6), 0 0 45px rgba(0,229,255,0.14);
+    opacity:0; visibility:hidden; transform:translateY(8px);
+    transition:opacity 0.28s ease, transform 0.28s ease, visibility 0.28s;
+    pointer-events:none;
+  }
+  .card.visible{ opacity:1; visibility:visible; transform:translateY(0); pointer-events:auto; }
+  .card::before{
+    content:""; position:absolute; inset:0; border-radius:8px; padding:1px;
+    background:linear-gradient(140deg, rgba(0,229,255,0.5), transparent 40%, transparent 60%, rgba(255,255,255,0.25));
+    -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude;
+    pointer-events:none;
+  }
+  .card::after{
+    content:""; position:absolute; bottom:-8px; left:50%;
+    transform:translateX(-50%) rotate(45deg); width:14px; height:14px;
+    background:var(--panel);
+    border-right:1px solid rgba(0,229,255,0.28); border-bottom:1px solid rgba(0,229,255,0.28);
+  }
+  .card.card-below::after{
+    bottom:auto; top:-8px; border-right:none; border-bottom:none;
+    border-left:1px solid rgba(0,229,255,0.28); border-top:1px solid rgba(0,229,255,0.28);
+  }
+
+  /* ===== Fundo escuro ===== */
+
+.overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,.72);
+    backdrop-filter:blur(5px);
+    opacity:0;
+    visibility:hidden;
+    transition:.3s;
+    z-index:40;
+}
+
+.overlay.show{
+    opacity:1;
+    visibility:visible;
+}
+
+/* ===== Card como janela ===== */
+
+.card{
+    position:fixed !important;
+    left:50% !important;
+    top:50% !important;
+    transform:translate(-50%,-50%) scale(.92);
+    width:min(620px,90vw);
+    max-height:80vh;
+    overflow-y:auto;
+
+    z-index:50;
+
+    opacity:0;
+    visibility:hidden;
+    transition:.35s;
+}
+
+.card.visible{
+    opacity:1;
+    visibility:visible;
+    transform:translate(-50%,-50%) scale(1);
+}
+
+.card::after{
+    display:none;
+}
+  /* ============ Scientist avatar — hex tech frame (shared) ============ */
+  .avatar-wrap{
+    position:relative; width:58px; height:58px; flex-shrink:0;
+  }
+  .avatar-wrap .avatar,
+  .avatar-wrap .avatar-fallback{
+    width:58px; height:58px;
+    clip-path:polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0% 50%);
+    object-fit:cover;
+    background:var(--panel-2);
+  }
+  .avatar-fallback{
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--display); font-weight:700; font-size:1.15rem;
+    color:var(--void);
+    background:linear-gradient(140deg, var(--white), var(--neon));
+  }
+  .avatar-wrap::before, .avatar-wrap::after{
+    content:""; position:absolute; width:9px; height:9px;
+    border:1.5px solid var(--neon); opacity:0.9;
+  }
+  .avatar-wrap::before{ top:-3px; left:-3px; border-right:none; border-bottom:none; }
+  .avatar-wrap::after{ bottom:-3px; right:-3px; border-left:none; border-top:none; }
+
+  .card-head{ display:flex; align-items:center; gap:14px; margin-bottom:15px; }
+
+  .card-name{ font-family:var(--display); font-weight:600; font-size:1.12rem; line-height:1.2; color:var(--white); }
+  .card-role{ font-family:var(--mono); font-size:0.66rem; letter-spacing:0.09em; text-transform:uppercase; color:var(--neon-2); margin-top:4px; }
+  .card-year{ font-family:var(--mono); font-size:0.7rem; color:var(--muted); margin-top:3px; }
+
+  .card-desc{ font-size:0.86rem; line-height:1.55; color:var(--ice); margin-bottom:14px; font-weight:300; }
+
+  .card-field{ margin-bottom:10px; padding-left:12px; border-left:2px solid var(--neon-deep); }
+  .card-field:last-child{ margin-bottom:0; }
+  .card-label{ font-family:var(--mono); font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--neon); margin-bottom:3px; }
+  .card-value{ font-size:0.81rem; line-height:1.5; color:var(--muted); font-weight:300; }
+
+  .hint{
+    position:relative; z-index:2; margin-top:26px;
+    font-family:var(--mono); font-size:0.68rem; letter-spacing:0.1em;
+    color:var(--muted); opacity:0.7; text-align:center;
+  }
+
+  /* ============ MOBILE vertical accordion timeline ============ */
+  .vtimeline{ display:none; }
+
+  @media (max-width:900px){
+    .timeline-wrap{ display:none; }
+    .vtimeline{
+      display:block; position:relative; z-index:2;
+      width:100%; max-width:520px; margin-top:20px;
+      opacity:0; transform:translateY(16px);
+      transition:opacity 0.9s ease, transform 0.9s ease;
+    }
+    .vtimeline.show{ opacity:1; transform:translateY(0); }
+
+    .vline{
+      position:absolute; left:20px; top:8px; bottom:8px; width:2px;
+      background:linear-gradient(180deg, transparent, var(--neon-deep) 4%, var(--neon) 50%, var(--neon-deep) 96%, transparent);
+      box-shadow:0 0 12px rgba(0,229,255,0.45);
+    }
+
+    .vitem{
+      position:relative; list-style:none; margin-left:42px;
+      padding:0 0 26px 0; border:none;
+    }
+    .vitem:last-child{ padding-bottom:0; }
+
+    .vitem summary{
+      cursor:pointer; list-style:none; display:flex; align-items:center;
+      gap:14px; padding:2px 0; -webkit-tap-highlight-color:transparent;
+    }
+    .vitem summary::-webkit-details-marker{ display:none; }
+
+    .vdot{
+      position:absolute; left:-42px; top:6px; width:16px; height:16px; border-radius:50%;
+      background:radial-gradient(circle at 35% 30%, #fff, var(--neon) 55%, var(--neon-deep));
+      box-shadow:0 0 0 4px rgba(0,229,255,0.08), 0 0 14px rgba(0,229,255,0.55);
+    }
+
+    .vsummary-text{ flex:1; min-width:0; }
+    .vyear{ font-family:var(--mono); font-size:0.72rem; color:var(--neon-2); letter-spacing:0.03em; }
+    .vname{ font-family:var(--display); font-weight:600; font-size:1.02rem; color:var(--white); margin-top:2px; }
+
+    .vchevron{
+      width:20px; height:20px; flex-shrink:0; color:var(--neon-2);
+      transition:transform 0.3s ease;
+    }
+    .vitem[open] .vchevron{ transform:rotate(180deg); }
+
+    .vcontent{
+      margin-top:16px; padding:18px 18px 20px;
+      background:linear-gradient(180deg, var(--panel-2), var(--panel));
+      border:1px solid rgba(0,229,255,0.22);
+      border-radius:8px;
+      box-shadow:0 12px 34px rgba(0,0,0,0.5);
+    }
+
+    .vcontent .card-head{ margin-bottom:14px; }
+  }
+
+  @media (max-width:480px){
+    body{ padding:44px 14px 90px; }
+    .card-desc, .card-value{ font-size:0.85rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .rule, header.head, .node, .vtimeline{ transition:none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+<div class="overlay" id="overlay"></div>
+
+<header class="head" id="head">
+  <p class="eyebrow">Matemática &amp; Computação</p>
+  <h1 class="title">Linha do Tempo</h1>
+  <div class="rule" id="rule"></div>
+  <p class="lede">Passe o mouse — ou toque — em cada marco para conhecer a cientista por trás dele.</p>
+</header>
+
+<!-- Desktop / tablet horizontal timeline -->
+<div class="timeline-wrap">
+  <div class="track" id="track">
+    <div class="track-line"></div>
+  </div>
+</div>
+
+<!-- Mobile vertical accordion timeline -->
+<ul class="vtimeline" id="vtimeline">
+  <div class="vline"></div>
+</ul>
+
+<p class="hint">↑ toque ou passe o mouse sobre um ano</p>
+
+<script>
+/* ============ DADOS DAS CIENTISTAS ============ */
+const cientistas = [
+  {
+    ano: "370–415",
+    nome: "Hipátia de Alexandria",
+    imagem: "img/hipatia.png",
+    titulo: "Filósofa e Matemática",
+    descricao: "Uma das primeiras mulheres matemáticas conhecidas da história. Ensinou matemática, astronomia e filosofia na próspera Alexandria, tornando-se uma das mentes mais respeitadas de seu tempo.",
+    matematica: "É reconhecida por seus estudos e comentários sobre importantes obras de geometria, álgebra e astronomia, contribuindo para a preservação do conhecimento científico da Antiguidade.",
+    computacao: "Seu método lógico e rigoroso de ensino ajudou a moldar a tradição do raciocínio dedutivo, base do pensamento algorítmico usado na computação moderna."
+  },
+  {
+    ano: "1815",
+    nome: "Ada Lovelace",
+    imagem: "img/ada.png",
+    titulo: "Primeira Programadora",
+    descricao: "Filha do poeta Lord Byron, viu na Máquina Analítica de Charles Babbage um potencial que ia muito além dos cálculos numéricos.",
+    matematica: "Traduziu um artigo sobre a Máquina Analítica e acrescentou notas próprias que utilizavam conceitos matemáticos para explicar seu funcionamento.",
+    computacao: "Escreveu o que é considerado o primeiro algoritmo destinado a ser processado por uma máquina, sendo reconhecida como a primeira programadora da história."
+  },
+  {
+    ano: "1906",
+    nome: "Grace Hopper",
+    imagem: "img/grace.png",
+    titulo: "Pioneira da Programação",
+    descricao: "Almirante da Marinha americana e cientista da computação, ajudou a tornar a programação acessível para além dos códigos de máquina.",
+    matematica: "Aplicou lógica formal e matemática para estruturar novas formas de traduzir instruções humanas em comandos de máquina.",
+    computacao: "Desenvolveu o A-0 System, considerado o primeiro compilador para computadores, e participou da criação da linguagem COBOL."
+  },
+  {
+    ano: "1913",
+    nome: "Mary Kenneth Keller",
+    imagem: "img/mary.png",
+    titulo: "Pioneira da Ciência da Computação",
+    descricao: "Religiosa, matemática e cientista da computação, foi uma das primeiras mulheres a obter um doutorado em Ciência da Computação nos Estados Unidos. Defendia que os computadores deveriam ser utilizados para ampliar o acesso à educação e ao conhecimento.",
+    matematica: "Sua formação em matemática foi essencial para o desenvolvimento de pesquisas em lógica computacional, algoritmos e resolução de problemas, áreas que serviram de base para seus estudos em computação.",
+    computacao: "Contribuiu para o desenvolvimento da linguagem de programação BASIC e incentivou o uso da computação no ensino, ajudando a tornar a tecnologia mais acessível para estudantes e instituições de ensino."
+},
+  {
+    ano: "1918",
+    nome: "Katherine Johnson",
+    imagem: "img/katherine.png",
+    titulo: "Matemática Espacial",
+    descricao: "Matemática da NASA cujos cálculos foram essenciais para as primeiras missões espaciais tripuladas dos Estados Unidos.",
+    matematica: "Realizou cálculos de trajetória, geometria analítica e mecânica orbital com uma precisão que rivalizava com os primeiros computadores eletrônicos.",
+    computacao: "Seus cálculos foram essenciais para missões da NASA, como o voo orbital de John Glenn e o programa Apollo, trabalhando em conjunto com os primeiros computadores."
+  },
+  {
+    ano: "1938",
+    nome: "Barbara Liskov",
+    imagem: "img/barbara.png",
+    titulo: "Ciência da Computação Teórica",
+    descricao: "Uma das primeiras mulheres a obter um doutorado em ciência da computação nos Estados Unidos, revolucionou a forma como o software é projetado.",
+    matematica: "Utilizou lógica formal e teoria dos tipos para fundamentar princípios sólidos de projeto de sistemas.",
+    computacao: "Formulou o Princípio de Substituição de Liskov, um dos pilares da programação orientada a objetos, e desenvolveu a linguagem CLU."
+  },
+
+  {
+    ano: "1940",
+    nome: "Radia Perlman",
+    imagem: "img/radia.png",
+    titulo: "Pioneira das Redes de Computadores",
+    descricao: "Engenheira e cientista da computação conhecida por suas contribuições fundamentais para as redes de computadores.",
+    matematica: "Utilizou teoria dos grafos para resolver o problema de loops em redes conectadas.",
+    computacao: "Inventou o Spanning Tree Protocol (STP), algoritmo essencial que permitiu redes confiáveis e que é usado até hoje na infraestrutura da internet."
+  },
+  {
+    ano: "1985",
+    nome: "Shafi Goldwasser",
+    imagem: "img/shafi.png",
+    titulo: "Criptografia Moderna",
+    descricao: "Cientista da computação cujas pesquisas, consolidadas por volta desta década, redefiniram os conceitos de segurança e privacidade na era digital.",
+    matematica: "Desenvolveu, junto com Silvio Micali, fundamentos matemáticos rigorosos para provas de conhecimento zero e segurança criptográfica.",
+    computacao: "Suas pesquisas deram origem a técnicas de criptografia utilizadas para proteger comunicações, transações bancárias e informações na internet."
+  },
+  {
+    ano: "2009",
+    nome: "Fei-Fei Li",
+    imagem: "img/feifei.png",
+    titulo: "Inteligência Artificial",
+    descricao: "Cientista da computação e uma das vozes mais influentes da inteligência artificial contemporânea, conhecida por humanizar a tecnologia.",
+    matematica: "Aplica estatística, álgebra linear e otimização matemática no desenvolvimento de modelos de aprendizado profundo.",
+    computacao: "Criou o ImageNet, projeto que impulsionou a revolução do deep learning e da visão computacional, moldando a inteligência artificial atual."
+  }
+];
+
+function initials(nome){
+  return nome.split(' ').filter(w=>w.length>1).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+}
+
+function makeAvatar(c){
+  const wrap = document.createElement('div');
+  wrap.className = 'avatar-wrap';
+  const img = new Image();
+  img.className = 'avatar';
+  img.alt = c.nome;
+  img.onerror = function(){
+    const fb = document.createElement('div');
+    fb.className = 'avatar-fallback';
+    fb.textContent = initials(c.nome);
+    wrap.innerHTML = '';
+    wrap.appendChild(fb);
+  };
+  img.src = c.imagem;
+  wrap.appendChild(img);
+  return wrap;
+}
+
+function fieldsHTML(c){
+  return `
+    <p class="card-desc">${c.descricao}</p>
+    <div class="card-field">
+      <div class="card-label">Matemática</div>
+      <div class="card-value">${c.matematica}</div>
+    </div>
+    <div class="card-field">
+      <div class="card-label">Computação</div>
+      <div class="card-value">${c.computacao}</div>
+    </div>
+  `;
+}
+
+/* ============ Desktop / tablet horizontal timeline ============ */
+const track = document.getElementById('track');
+let activeCard = null;
+let activeNode = null;
+
+cientistas.forEach((c, idx)=>{
+  const node = document.createElement('div');
+  node.className = 'node';
+  node.tabIndex = 0;
+  node.setAttribute('role','button');
+  node.setAttribute('aria-label', c.nome + ', ' + c.ano);
+  node.innerHTML = `
+    <span class="dot"></span>
+    <span class="year">${c.ano}</span>
+    <span class="name-hint">${c.nome.split(' ')[0]}</span>
+  `;
+
+  const card = document.createElement('div');
+  card.className = 'card';
+
+  const head = document.createElement('div');
+  head.className = 'card-head';
+  head.appendChild(makeAvatar(c));
+  const meta = document.createElement('div');
+  meta.innerHTML = `
+    <div class="card-name">${c.nome}</div>
+    <div class="card-role">${c.titulo}</div>
+    <div class="card-year">${c.ano}</div>
+  `;
+  head.appendChild(meta);
+  card.appendChild(head);
+
+  const rest = document.createElement('div');
+  rest.innerHTML = fieldsHTML(c);
+  card.appendChild(rest);
+
+  document.body.appendChild(card);
+
+  
+
+  const overlay = document.getElementById("overlay");
+
+function showCard(){
+
+    if(activeCard && activeCard!==card){
+        activeCard.classList.remove("visible");
+        activeNode.classList.remove("active");
+    }
+
+    overlay.classList.add("show");
+
+    card.classList.add("visible");
+    node.classList.add("active");
+
+    activeCard = card;
+    activeNode = node;
+}
+
+  function hideCard(){
+
+    overlay.classList.remove("show");
+
+    card.classList.remove("visible");
+    node.classList.remove("active");
+
+    activeCard=null;
+    activeNode=null;
+}
+
+  
+  node.addEventListener('focus', showCard);
+  node.addEventListener('blur', hideCard);
+  node.addEventListener('click', function(e){
+    e.stopPropagation();
+    if(card.classList.contains('visible')) hideCard(); else showCard();
+  });
+
+
+
+  track.appendChild(node);
+  setTimeout(()=> node.classList.add('show'), 900 + idx*130);
+});
+
+overlay.addEventListener("click",function(){
+
+    if(activeCard){
+
+        overlay.classList.remove("show");
+
+        activeCard.classList.remove("visible");
+        activeNode.classList.remove("active");
+
+        activeCard=null;
+        activeNode=null;
+
+    }
+
+});
+
+/* ============ Mobile vertical accordion ============ */
+const vtimeline = document.getElementById('vtimeline');
+cientistas.forEach((c)=>{
+  const item = document.createElement('details');
+  item.className = 'vitem';
+
+  const summary = document.createElement('summary');
+  summary.innerHTML = `
+    <span class="vdot"></span>
+    <span class="vsummary-text">
+      <span class="vyear">${c.ano}</span>
+      <div class="vname">${c.nome}</div>
+    </span>
+    <svg class="vchevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+  `;
+  item.appendChild(summary);
+
+  const content = document.createElement('div');
+  content.className = 'vcontent';
+
+  const head = document.createElement('div');
+  head.className = 'card-head';
+  head.appendChild(makeAvatar(c));
+  const meta = document.createElement('div');
+  meta.innerHTML = `
+    <div class="card-name">${c.nome}</div>
+    <div class="card-role">${c.titulo}</div>
+  `;
+  head.appendChild(meta);
+  content.appendChild(head);
+
+  const rest = document.createElement('div');
+  rest.innerHTML = fieldsHTML(c);
+  content.appendChild(rest);
+
+  item.appendChild(content);
+  vtimeline.appendChild(item);
+});
+
+// close other open accordions when one opens
+vtimeline.addEventListener('toggle', function(e){
+  if(e.target.open){
+    vtimeline.querySelectorAll('.vitem[open]').forEach(el=>{
+      if(el !== e.target) el.removeAttribute('open');
+    });
+  }
+}, true);
+
+/* ============ Header + vtimeline reveal ============ */
+window.addEventListener('DOMContentLoaded', ()=>{
+  setTimeout(()=>{
+    document.getElementById('head').classList.add('show');
+    document.getElementById('rule').classList.add('show');
+  }, 150);
+  setTimeout(()=>{
+    vtimeline.classList.add('show');
+  }, 500);
+});
+
+/* ============ Circuit-signal background (same as index) ============ */
+(function(){
+  const canvas = document.getElementById('bg');
+  const ctx = canvas.getContext('2d');
+  let w, h, dpr, paths = [], signals = [];
+
+  function resize(){
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  function rand(min,max){ return Math.random()*(max-min)+min; }
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  function buildPath(){
+    const cell = Math.max(70, Math.min(120, w/12));
+    const startX = Math.round(rand(0, w)/cell)*cell;
+    const startY = Math.round(rand(0, h)/cell)*cell;
+    const pts = [{x:startX, y:startY}];
+    const segCount = Math.floor(rand(3,7));
+    let dir = pick(['h','v']);
+    let cx = startX, cy = startY;
+    for(let i=0;i<segCount;i++){
+      const len = Math.round(rand(1,3))*cell;
+      if(dir === 'h'){ cx += pick([-1,1])*len; } else { cy += pick([-1,1])*len; }
+      cx = Math.max(0, Math.min(w, cx));
+      cy = Math.max(0, Math.min(h, cy));
+      pts.push({x:cx, y:cy});
+      dir = dir === 'h' ? 'v' : 'h';
+    }
+    let total = 0;
+    const segs = [];
+    for(let i=0;i<pts.length-1;i++){
+      const a = pts[i], b = pts[i+1];
+      const len = Math.abs(a.x-b.x) + Math.abs(a.y-b.y);
+      segs.push({a,b,len,start:total});
+      total += len;
+    }
+    return {pts, segs, total};
+  }
+
+  function initPaths(){
+    paths = [];
+    signals = [];
+    const density = Math.max(8, Math.floor((w*h)/110000));
+    for(let i=0;i<density;i++){
+      const p = buildPath();
+      if(p.total > 0) paths.push(p);
+    }
+    paths.forEach((p, idx)=>{
+      signals.push({ pathIdx: idx, t: rand(0,1), speed: rand(0.08, 0.2), delay: rand(0, 3) });
+    });
+  }
+
+  function pointAt(path, dist){
+    dist = ((dist % path.total) + path.total) % path.total;
+    for(const seg of path.segs){
+      if(dist >= seg.start && dist <= seg.start + seg.len){
+        const local = seg.len === 0 ? 0 : (dist - seg.start) / seg.len;
+        return { x: seg.a.x + (seg.b.x - seg.a.x) * local, y: seg.a.y + (seg.b.y - seg.a.y) * local };
+      }
+    }
+    return path.pts[0];
+  }
+
+  resize();
+  initPaths();
+  window.addEventListener('resize', ()=>{ resize(); initPaths(); });
+
+  let time = 0;
+  function draw(){
+    time += 0.016;
+    ctx.clearRect(0,0,w,h);
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(120,190,230,0.09)';
+    paths.forEach(p=>{
+      ctx.beginPath();
+      ctx.moveTo(p.pts[0].x, p.pts[0].y);
+      for(let i=1;i<p.pts.length;i++) ctx.lineTo(p.pts[i].x, p.pts[i].y);
+      ctx.stroke();
+    });
+
+    ctx.fillStyle = 'rgba(160,210,240,0.16)';
+    paths.forEach(p=>{
+      p.pts.forEach((pt, i)=>{
+        if(i===0 || i===p.pts.length-1) return;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI*2);
+        ctx.fill();
+      });
+    });
+
+    signals.forEach(s=>{
+      if(time < s.delay) return;
+      const path = paths[s.pathIdx];
+      if(!path || path.total === 0) return;
+      s.t += s.speed * 0.016;
+      if(s.t > 1) s.t -= 1;
+      const dist = s.t * path.total;
+      const trailLen = path.total * 0.15;
+
+      const steps = 12;
+      for(let i=0;i<steps;i++){
+        const d = dist - (i/steps)*trailLen;
+        const pos = pointAt(path, d);
+        const alpha = (1 - i/steps) * 0.5;
+        const r = 2.2 * (1 - i/steps*0.6);
+        ctx.fillStyle = `rgba(0,229,255,${alpha})`;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, r, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      const head = pointAt(path, dist);
+      const grad = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 9);
+      grad.addColorStop(0, 'rgba(255,255,255,0.85)');
+      grad.addColorStop(1, 'rgba(0,229,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 9, 0, Math.PI*2);
+      ctx.fill();
+    });
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
